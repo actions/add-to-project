@@ -37,7 +37,7 @@
     "concurrently": "^10.1.0",
     "eslint": "^9.39.2",
     "eslint-plugin-github": "^6.1.2",
-    "eslint-plugin-jest": "^29.17.0",
+    "eslint-plugin-jest": "^29.17.2",
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.14.0",
     "jest": "^30.5.2",
