@@ -116,6 +116,9 @@ jobs:
 - <a name="github-token">`github-token`</a> **(required)** is a [personal access
   token](https://github.com/settings/tokens/new) with `repo` and `project` scopes.
   _See [Creating a PAT and adding it to your repository](#creating-a-pat-and-adding-it-to-your-repository) for more details_
+- <a name="added-marker">`added-marker`</a> **(optional)** filters pull requests by a case-sensitive literal on an added line. For example, `added-marker: "TODO(platform)"` routes new platform follow-ups to a tracking project. A notice identifies the first match on the PR head.
+  - Label filters run first. This filter skips issues. It reads PR file patches using the existing token, which needs pull request read access. It stops at the first match.
+  - Missing or truncated patches may hide markers. This is for triage only. A contributor can deliberately include the marker, so never use a match as authorization.
 - <a name="labeled">`labeled`</a> **(optional)** is a comma-separated list of labels used to filter applicable issues. When this key is provided, an issue must have _one_ of the labels in the list to be added to the project. Omitting this key means that any issue will be added.
 - <a name="label-operator">`label-operator`</a> **(optional)** is the behavior of the labels filter, either `AND`, `OR` or `NOT` that controls if the issue should be matched with `all` `labeled` input or any of them, default is `OR`.
 

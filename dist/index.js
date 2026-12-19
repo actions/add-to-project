@@ -42,6 +42,7 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.addToProject = addToProject;
 exports.mustGetOwnerTypeQuery = mustGetOwnerTypeQuery;
+const added_marker_1 = __nccwpck_require__(1481);
 const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
 const urlParse = /\/(?<ownerType>orgs|users)\/(?<ownerName>[^/]+)\/projects\/(?<projectNumber>\d+)/;
@@ -77,6 +78,35 @@ async function addToProject() {
     else {
         if (labeled.length > 0 && !issueLabels.some(l => labeled.includes(l))) {
             core.info(`Skipping issue ${issue === null || issue === void 0 ? void 0 : issue.number} because it does not have one of the labels: ${labeled.join(', ')}`);
+            return;
+        }
+    }
+    const marker = core.getInput('added-marker');
+    if (marker) {
+        const pr = github.context.payload.pull_request;
+        if (!pr) {
+            core.info('Skipping non-PR event because added-marker is set');
+            return;
+        }
+        let found = false;
+        for await (const page of octokit.paginate.iterator(octokit.rest.pulls.listFiles, {
+            ...github.context.repo,
+            ['pull_number']: pr.number,
+            ['per_page']: 100,
+        })) {
+            for (const file of page.data) {
+                const line = (0, added_marker_1.firstAddedMarker)(file.patch, marker);
+                if (line !== undefined) {
+                    core.notice('Matched added-marker', { file: file.filename, startLine: line });
+                    found = true;
+                    break;
+                }
+            }
+            if (found)
+                break;
+        }
+        if (!found) {
+            core.info('Skipping pull request because no visible addition matches added-marker');
             return;
         }
     }
@@ -176,6 +206,34 @@ function mustGetOwnerTypeQuery(ownerType) {
         throw new Error(`Unsupported ownerType: ${ownerType}. Must be one of 'orgs' or 'users'`);
     }
     return ownerTypeQuery;
+}
+
+
+/***/ }),
+
+/***/ 1481:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.firstAddedMarker = firstAddedMarker;
+const coordinates_1 = __nccwpck_require__(12);
+// listFiles returns individual hunks without file headers. Pair only actual
+// additions with their head coordinates, skipping context and removals.
+function firstAddedMarker(patch, marker) {
+    var _a, _b;
+    if (!(patch === null || patch === void 0 ? void 0 : patch.startsWith('@@ ')))
+        return undefined;
+    const additions = (_a = patch.match(/^\+[^\r\n]*/gm)) !== null && _a !== void 0 ? _a : [];
+    let index = 0;
+    for (const row of (0, coordinates_1.patchCoordinates)(patch)) {
+        if (row.type !== 'added')
+            continue;
+        if ((_b = additions[index++]) === null || _b === void 0 ? void 0 : _b.slice(1).includes(marker))
+            return row.newLine;
+    }
+    return undefined;
 }
 
 
@@ -36437,6 +36495,61 @@ module.exports = require("tls");
 "use strict";
 module.exports = require("util");
 
+/***/ }),
+
+/***/ 12:
+/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+
+"use strict";
+__nccwpck_require__.r(__webpack_exports__);
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   patchCoordinates: () => (/* binding */ patchCoordinates)
+/* harmony export */ });
+/**
+ * Iterate actual rows of a single-file unified patch, including partial host API hunks.
+ * The iterator does not assert completeness or validate the patch against a commit.
+ */
+function* patchCoordinates(patch) {
+  if (typeof patch !== 'string') throw new TypeError('expected a file patch')
+  let left = 0, right = 0, oldLine = 0, newLine = 0
+  let cursor = 0
+  while (cursor < patch.length) {
+    const end = patch.indexOf('\n', cursor)
+    const row = patch.slice(cursor, end === -1 ? patch.length : end).replace(/\r$/, '')
+    cursor = end === -1 ? patch.length : end + 1
+    if (row.startsWith('@@')) {
+      left = right = 0
+      const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(row)
+      if (!h) continue
+      oldLine = Number(h[1])
+      newLine = Number(h[3])
+      left = Number(h[2] ?? 1)
+      right = Number(h[4] ?? 1)
+      if ((left && !oldLine) || (right && !newLine) ||
+          !Number.isSafeInteger(oldLine + left) || !Number.isSafeInteger(newLine + right)) {
+        left = right = 0
+      }
+      continue
+    }
+    if ((!left && !right) || row.startsWith('\\')) continue
+    if (row.startsWith('+') && right) {
+      right--
+      yield { type: 'added', oldLine: null, newLine: newLine++ }
+    } else if (row.startsWith('-') && left) {
+      left--
+      yield { type: 'removed', oldLine: oldLine++, newLine: null }
+    } else if ((row.startsWith(' ') || row === '') && left && right) {
+      // diff.suppressBlankEmpty drops the prefix on empty context lines.
+      left--
+      right--
+      yield { type: 'context', oldLine: oldLine++, newLine: newLine++ }
+    } else {
+      left = right = 0
+    }
+  }
+}
+
+
 /***/ })
 
 /******/ 	});
@@ -36474,6 +36587,34 @@ module.exports = require("util");
 /************************************************************************/
 /******/ 	/* webpack/runtime/asset-relocator-loader */
 /******/ 	if (typeof __nccwpck_require__ !== 'undefined') __nccwpck_require__.ab = __dirname + "/";
+/******/ 	
+/******/ 	/* webpack/runtime/define property getters */
+/******/ 	(() => {
+/******/ 		// define getter functions for harmony exports
+/******/ 		__nccwpck_require__.d = (exports, definition) => {
+/******/ 			for(var key in definition) {
+/******/ 				if(__nccwpck_require__.o(definition, key) && !__nccwpck_require__.o(exports, key)) {
+/******/ 					Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
+/******/ 				}
+/******/ 			}
+/******/ 		};
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/hasOwnProperty shorthand */
+/******/ 	(() => {
+/******/ 		__nccwpck_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop))
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/make namespace object */
+/******/ 	(() => {
+/******/ 		// define __esModule on exports
+/******/ 		__nccwpck_require__.r = (exports) => {
+/******/ 			if(typeof Symbol !== 'undefined' && Symbol.toStringTag) {
+/******/ 				Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
+/******/ 			}
+/******/ 			Object.defineProperty(exports, '__esModule', { value: true });
+/******/ 		};
+/******/ 	})();
 /******/ 	
 /************************************************************************/
 /******/ 	

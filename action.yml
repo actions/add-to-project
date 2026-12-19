@@ -11,6 +11,9 @@ inputs:
   github-token:
     required: true
     description: A GitHub personal access token with write access to the project
+  added-marker:
+    required: false
+    description: A literal substring that must occur on a newly added PR line. Skips issue events.
   labeled:
     required: false
     default: ''
