@@ -45,6 +45,9 @@ export default [
   // Configuration for TypeScript files
   {
     files: ['**/*.ts'],
+    settings: {
+      'import/resolver': {node: {extensions: ['.js', '.mjs', '.ts', '.json', '.node']}},
+    },
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {

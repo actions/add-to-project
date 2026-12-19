@@ -1,3 +1,4 @@
+import {firstAddedMarker} from '../src/added-marker'
 import * as core from '@actions/core'
 import * as github from '@actions/github'
 
@@ -22,6 +23,57 @@ describe('addToProject', () => {
   afterEach(() => {
     github.context.payload = {}
     jest.restoreAllMocks()
+  })
+
+  test('matches the newly added marker with a head line across hunks', () => {
+    const patch = '@@ -2,2 +2 @@\n TODO\n-TODO\n@@ -7,0 +7,2 @@\n+plain\n+++TODO'
+    expect(firstAddedMarker(patch, 'TODO')).toBe(8)
+  })
+
+  test('ignores deleted and context-only markers and missing patches', () => {
+    expect(firstAddedMarker('@@ -2,2 +2 @@\n TODO\n-TODO', 'TODO')).toBeUndefined()
+    expect(firstAddedMarker(undefined, 'TODO')).toBeUndefined()
+  })
+
+  test('does not add issues when a PR marker is required', async () => {
+    mockGetInput({
+      'project-url': 'https://github.com/orgs/actions/projects/1',
+      'github-token': 'gh_token',
+      'added-marker': 'TODO',
+    })
+    github.context.payload = {issue: {number: 7, labels: []}}
+    const graphql = mockGraphQL()
+    await addToProject()
+    expect(graphql).not.toHaveBeenCalled()
+  })
+
+  test('routes a matching PR and reports the added line without exposing source', async () => {
+    mockGetInput({
+      'project-url': 'https://github.com/orgs/actions/projects/1',
+      'github-token': 'gh_token',
+      'added-marker': 'TODO',
+    })
+    github.context.payload = {
+      ['pull_request']: {number: 1, labels: [], ['node_id']: 'PR1'},
+      repository: {name: 'project', owner: {login: 'actions'}},
+    }
+    const notice = jest.spyOn(core, 'notice').mockImplementation(() => undefined)
+    const graphql = mockGraphQL(
+      {test: /getProject/, return: {organization: {projectV2: {id: 'project-id'}}}},
+      {test: /addProjectV2ItemById/, return: {addProjectV2ItemById: {item: {id: 'project-item-id'}}}},
+    )
+    async function* iterator() {
+      yield {data: [{filename: 'a.ts', patch: '@@ -1 +0,0 @@\n-TODO'}]}
+      yield {data: [{filename: 'b.ts', patch: '@@ -2 +2,2 @@\n context\n+TODO'}]}
+    }
+    jest.spyOn(github, 'getOctokit').mockReturnValue({
+      graphql,
+      paginate: {iterator},
+      rest: {pulls: {listFiles: jest.fn()}},
+    } as unknown as ReturnType<typeof github.getOctokit>)
+    await addToProject()
+    expect(notice).toHaveBeenCalledWith('Matched added-marker', {file: 'b.ts', startLine: 3})
+    expect(outputs.itemId).toEqual('project-item-id')
   })
 
   test('adds an issue from the same organization to the project', async () => {

@@ -1,3 +1,4 @@
+import {firstAddedMarker} from './added-marker'
 import * as core from '@actions/core'
 import * as github from '@actions/github'
 
@@ -67,6 +68,36 @@ export async function addToProject(): Promise<void> {
   } else {
     if (labeled.length > 0 && !issueLabels.some(l => labeled.includes(l))) {
       core.info(`Skipping issue ${issue?.number} because it does not have one of the labels: ${labeled.join(', ')}`)
+      return
+    }
+  }
+
+  const marker = core.getInput('added-marker')
+  if (marker) {
+    const pr = github.context.payload.pull_request
+    if (!pr) {
+      core.info('Skipping non-PR event because added-marker is set')
+      return
+    }
+
+    let found = false
+    for await (const page of octokit.paginate.iterator(octokit.rest.pulls.listFiles, {
+      ...github.context.repo,
+      ['pull_number']: pr.number,
+      ['per_page']: 100,
+    })) {
+      for (const file of page.data) {
+        const line = firstAddedMarker(file.patch, marker)
+        if (line !== undefined) {
+          core.notice('Matched added-marker', {file: file.filename, startLine: line})
+          found = true
+          break
+        }
+      }
+      if (found) break
+    }
+    if (!found) {
+      core.info('Skipping pull request because no visible addition matches added-marker')
       return
     }
   }
